@@ -1,0 +1,1114 @@
+openapi: 3.0.3
+info:
+  title: CareerFlow API — Platform Rekrutmen Online Anti-Scam
+  version: 1.0.0
+  description: |
+    Dokumentasi OpenAPI 3.0 untuk seluruh endpoint CareerFlow Backend (`jobseeker-backend`).
+    File ini dapat langsung di-import ke **Postman** (`Import -> Upload Files`) untuk menghasilkan Collection & Dokumentasi lengkap.
+
+    ### Akun Demo (Password: `CareerFlow123!`)
+    - **SUPER_ADMIN**: `admin@careerflow.id`
+    - **MERCHANT (VERIFIED)**: `hr@teknologinusantara.id`
+    - **MERCHANT (PENDING)**: `talent@kreasidigital.co.id`
+    - **JOB_SEEKER**: `budi.seeker@careerflow.id`
+
+    ### Autentikasi
+    - Gunakan `POST /api/v1/auth/login` untuk mendapatkan `accessToken` (JWT 15 menit) dan HttpOnly cookie `cf_refresh_token` (7 hari).
+    - Isi **Bearer Token** dengan `accessToken` tersebut untuk endpoint terproteksi.
+servers:
+  - url: http://localhost:5000
+    description: Local Development Server
+
+tags:
+  - name: Health
+    description: Pengecekan status API
+  - name: Auth
+    description: Registrasi, verifikasi email, login, refresh token, logout, & reset password
+  - name: Vacancies (Public & Seeker)
+    description: Pencarian lowongan terpublikasi, detail lowongan, & bookmark
+  - name: Applications
+    description: Lamar lowongan, riwayat lamaran seeker, & manajemen pelamar merchant
+  - name: Profiles & Files
+    description: Profil Job Seeker, upload/download CV PDF, profil perusahaan, & logo
+  - name: Merchant Vacancies
+    description: CRUD lowongan oleh Merchant
+  - name: Admin Users & Merchants
+    description: Manajemen user & validasi perusahaan oleh Super Admin
+  - name: Admin Vacancies
+    description: Moderasi lowongan oleh Super Admin
+  - name: Dashboards
+    description: KPI, grafik analitik, & log aktivitas untuk Admin dan Merchant
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access Token JWT dari endpoint `/api/v1/auth/login` atau `/api/v1/auth/refresh`
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: cf_refresh_token
+      description: HttpOnly Refresh Token Cookie (otomatis dikirim oleh browser/Postman Cookie Jar)
+
+  schemas:
+    StandardResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          nullable: true
+        errors:
+          nullable: true
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Erlangga Bima
+        email:
+          type: string
+          format: email
+          maxLength: 191
+          example: erlangga@example.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+          description: Minimal 8 karakter, mengandung minimal 1 huruf kapital & 1 angka
+          example: CareerFlow123!
+        role:
+          type: string
+          enum: [JOB_SEEKER, MERCHANT]
+          example: JOB_SEEKER
+        companyName:
+          type: string
+          minLength: 2
+          maxLength: 160
+          description: Wajib diisi jika role = MERCHANT
+          example: PT Maju Bersama
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: budi.seeker@careerflow.id
+        password:
+          type: string
+          example: CareerFlow123!
+
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 10
+          example: cbde216d68bd81fd9a23c8fc86ad37086f2ff193c87dc5a21e72685e1485bb5b
+
+    EmailOnlyRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          example: budi.seeker@careerflow.id
+
+    PasswordResetConfirmRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          minLength: 10
+          example: reset_token_from_email
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 100
+          example: NewPassword123!
+
+    VacancyPayload:
+      type: object
+      required: [title, description, requirements, location, employmentType]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+          example: Backend Engineer (Node.js)
+        description:
+          type: string
+          minLength: 10
+          example: Merancang dan memelihara REST API modular menggunakan Node.js dan MySQL.
+        requirements:
+          type: string
+          minLength: 5
+          example: Minimal 2 tahun pengalaman ExpressJS dan MySQL InnoDB.
+        location:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Jakarta Selatan
+        employmentType:
+          type: string
+          enum: [FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP, REMOTE]
+          example: FULL_TIME
+        salaryMin:
+          type: integer
+          nullable: true
+          example: 10000000
+        salaryMax:
+          type: integer
+          nullable: true
+          example: 16000000
+        deadlineAt:
+          type: string
+          nullable: true
+          example: "2026-12-31 23:59:59"
+        status:
+          type: string
+          enum: [CLOSED]
+          description: Opsional saat update (PUT) untuk menutup lowongan
+
+    VacancyReviewRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [PUBLISHED, REJECTED]
+          example: PUBLISHED
+        reviewNote:
+          type: string
+          maxLength: 1000
+          description: Wajib minimal 5 karakter jika status = REJECTED
+          example: Lowongan memenuhi standar anti-scam CareerFlow.
+
+    ApplyVacancyRequest:
+      type: object
+      properties:
+        coverLetter:
+          type: string
+          maxLength: 3000
+          example: Saya tertarik melamar posisi ini karena pengalaman saya di Node.js dan MySQL.
+
+    ApplicationStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [PENDING, REVIEWED, INTERVIEW, ACCEPTED, REJECTED]
+          example: INTERVIEW
+        merchantNote:
+          type: string
+          maxLength: 1500
+          example: Kandidat lolos tahap CV, dijadwalkan wawancara teknis.
+
+    SeekerProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Budi Santoso
+        headline:
+          type: string
+          nullable: true
+          maxLength: 160
+          example: Full-Stack JavaScript & Node.js Engineer
+        phone:
+          type: string
+          nullable: true
+          maxLength: 30
+          example: "081234567890"
+        location:
+          type: string
+          nullable: true
+          maxLength: 120
+          example: Jakarta Selatan
+        summary:
+          type: string
+          nullable: true
+          maxLength: 3000
+          example: Berpengalaman 3 tahun membangun REST API Node.js dan React/Next.js.
+        skills:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+          example: [Node.js, TypeScript, MySQL]
+        experiences:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [company, role, startDate]
+            properties:
+              company:
+                type: string
+                example: PT Solusi Data Indonesia
+              role:
+                type: string
+                example: Backend Developer
+              startDate:
+                type: string
+                pattern: '^\d{4}-\d{2}-\d{2}$'
+                example: "2023-02-01"
+              endDate:
+                type: string
+                nullable: true
+                pattern: '^\d{4}-\d{2}-\d{2}$'
+                example: null
+              description:
+                type: string
+                nullable: true
+                example: Mengembangkan layanan API ExpressJS.
+        educations:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [institution, degree, startYear]
+            properties:
+              institution:
+                type: string
+                example: Institut Teknologi Bandung
+              degree:
+                type: string
+                example: S1
+              fieldOfStudy:
+                type: string
+                nullable: true
+                example: Teknik Informatika
+              startYear:
+                type: integer
+                example: 2018
+              endYear:
+                type: integer
+                nullable: true
+                example: 2022
+
+    CompanyProfileRequest:
+      type: object
+      required: [companyName]
+      properties:
+        companyName:
+          type: string
+          minLength: 2
+          maxLength: 160
+          example: PT Teknologi Nusantara
+        industry:
+          type: string
+          nullable: true
+          maxLength: 100
+          example: Software & Cloud Engineering
+        description:
+          type: string
+          nullable: true
+          maxLength: 4000
+          example: Perusahaan teknologi yang membangun platform layanan keuangan di Indonesia.
+        address:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan
+        websiteUrl:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: https://teknologinusantara.id
+
+    AdminCreateUserRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Admin Operasional
+        email:
+          type: string
+          format: email
+          example: ops@careerflow.id
+        password:
+          type: string
+          minLength: 8
+          example: CareerFlow123!
+        role:
+          type: string
+          enum: [SUPER_ADMIN, MERCHANT, JOB_SEEKER]
+          example: JOB_SEEKER
+        companyName:
+          type: string
+          example: PT Contoh Baru
+        merchantStatus:
+          type: string
+          enum: [PENDING_VERIFICATION, VERIFIED, REJECTED]
+        isActive:
+          type: boolean
+          default: true
+
+    AdminUpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        role:
+          type: string
+          enum: [SUPER_ADMIN, MERCHANT, JOB_SEEKER]
+        isActive:
+          type: boolean
+        merchantStatus:
+          type: string
+          nullable: true
+          enum: [PENDING_VERIFICATION, VERIFIED, REJECTED]
+
+    MerchantValidationRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [VERIFIED, REJECTED]
+          example: VERIFIED
+        verificationNote:
+          type: string
+          maxLength: 1000
+          example: Dokumen NIB dan legalitas perusahaan telah diverifikasi.
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Health Check API
+      responses:
+        '200':
+          description: Server berjalan normal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandardResponse'
+
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrasi akun baru (JOB_SEEKER / MERCHANT)
+      description: Rate limit berlaku (`registerLimiter`). Mengirim email verifikasi ke inbox pendaftar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registrasi berhasil
+        '400':
+          description: Validasi input gagal
+        '409':
+          description: Email sudah terdaftar
+
+  /api/v1/auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verifikasi email dengan token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Email berhasil diverifikasi
+        '400':
+          description: Token tidak valid
+        '410':
+          description: Token sudah digunakan atau kedaluwarsa
+
+  /api/v1/auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Kirim ulang email verifikasi
+      description: Rate limit berlaku (`resendVerificationLimiter`). Selalu mengembalikan `202` (anti-enumerasi).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+      responses:
+        '202':
+          description: Permintaan diproses
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login user
+      description: Mengembalikan `accessToken` + `user` dan mengatur HttpOnly cookie `cf_refresh_token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login berhasil
+        '401':
+          description: Kredensial salah
+        '403':
+          description: Email belum diverifikasi atau akun dinonaktifkan
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh Access Token (rotasi Refresh Cookie)
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: Token berhasil diperbarui
+        '401':
+          description: Refresh token tidak valid / kedaluwarsa
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout dan revoke refresh token
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logout berhasil
+        '401':
+          description: Unauthorized
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Ambil profil user yang sedang login
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profil pengguna berhasil diambil
+        '401':
+          description: Unauthorized
+
+  /api/v1/password-resets:
+    post:
+      tags: [Auth]
+      summary: Request reset password
+      description: Rate limit berlaku (`passwordResetLimiter`). Selalu mengembalikan `202` (anti-enumerasi).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+      responses:
+        '202':
+          description: Permintaan diproses
+
+  /api/v1/password-resets/confirm:
+    post:
+      tags: [Auth]
+      summary: Konfirmasi reset password dengan token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '200':
+          description: Password berhasil diperbarui
+        '400':
+          description: Token tidak valid
+        '410':
+          description: Token sudah digunakan atau kedaluwarsa
+
+  /api/v1/vacancies:
+    get:
+      tags: [Vacancies (Public & Seeker)]
+      summary: Daftar lowongan terpublikasi (Public + optional Bearer JWT untuk status isSaved/hasApplied)
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: location
+          in: query
+          schema:
+            type: string
+        - name: employmentType
+          in: query
+          schema:
+            type: string
+            enum: [FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP, REMOTE]
+        - name: tab
+          in: query
+          schema:
+            type: string
+            enum: [all, recommended, highest_salary]
+            default: all
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 9
+      responses:
+        '200':
+          description: Daftar lowongan dipublikasikan berhasil diambil
+
+  /api/v1/vacancies/saved:
+    get:
+      tags: [Vacancies (Public & Seeker)]
+      summary: Daftar lowongan yang disimpan (Bookmark) — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Daftar lowongan tersimpan berhasil diambil
+        '403':
+          description: Hanya JOB_SEEKER
+
+  /api/v1/vacancies/{id}:
+    get:
+      tags: [Vacancies (Public & Seeker)]
+      summary: Detail lowongan beserta profil perusahaan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Detail lowongan berhasil diambil
+        '404':
+          description: Lowongan tidak ditemukan
+
+  /api/v1/vacancies/{id}/bookmark:
+    post:
+      tags: [Vacancies (Public & Seeker)]
+      summary: Simpan lowongan ke bookmark — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Lowongan berhasil disimpan ke bookmark
+    delete:
+      tags: [Vacancies (Public & Seeker)]
+      summary: Hapus lowongan dari bookmark — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Bookmark lowongan berhasil dihapus
+
+  /api/v1/vacancies/{id}/applications:
+    post:
+      tags: [Applications]
+      summary: Lamar lowongan — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyVacancyRequest'
+      responses:
+        '201':
+          description: Lamaran berhasil dikirim
+        '409':
+          description: Sudah pernah melamar lowongan ini
+
+  /api/v1/applications/me:
+    get:
+      tags: [Applications]
+      summary: Daftar lamaran saya & KPI metrik — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Daftar lamaran berhasil diambil
+
+  /api/v1/merchant/vacancies:
+    get:
+      tags: [Merchant Vacancies]
+      summary: Daftar lowongan milik Merchant — MERCHANT
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_APPROVAL, PUBLISHED, REJECTED, CLOSED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Daftar lowongan Merchant berhasil diambil
+    post:
+      tags: [Merchant Vacancies]
+      summary: Buat lowongan baru — MERCHANT (Wajib VERIFIED)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacancyPayload'
+      responses:
+        '201':
+          description: Lowongan dibuat dengan status PENDING_APPROVAL
+        '403':
+          description: Akun Merchant belum terverifikasi (`VERIFIED`)
+
+  /api/v1/merchant/vacancies/{id}:
+    put:
+      tags: [Merchant Vacancies]
+      summary: Update lowongan milik Merchant — MERCHANT
+      description: Jika lowongan sebelumnya berstatus `REJECTED`, status otomatis di-reset menjadi `PENDING_APPROVAL`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacancyPayload'
+      responses:
+        '200':
+          description: Lowongan berhasil diperbarui
+    delete:
+      tags: [Merchant Vacancies]
+      summary: Hapus lowongan milik Merchant — MERCHANT
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Lowongan berhasil dihapus
+
+  /api/v1/merchant/vacancies/{id}/applications:
+    get:
+      tags: [Applications]
+      summary: Daftar pelamar pada lowongan milik Merchant — MERCHANT
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Daftar pelamar berhasil diambil
+
+  /api/v1/merchant/applications/{id}/status:
+    patch:
+      tags: [Applications]
+      summary: Update status lamaran pelamar — MERCHANT
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationStatusRequest'
+      responses:
+        '200':
+          description: Status lamaran berhasil diperbarui
+
+  /api/v1/profiles/job-seeker:
+    get:
+      tags: [Profiles & Files]
+      summary: Ambil profil Job Seeker — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profil Job Seeker berhasil diambil
+    put:
+      tags: [Profiles & Files]
+      summary: Update profil Job Seeker (skills, experiences, educations) — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeekerProfileRequest'
+      responses:
+        '200':
+          description: Profil Job Seeker berhasil diperbarui
+
+  /api/v1/profiles/job-seeker/cv:
+    post:
+      tags: [Profiles & Files]
+      summary: Upload CV PDF (maksimal 2 MB) — JOB_SEEKER
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [cv]
+              properties:
+                cv:
+                  type: string
+                  format: binary
+                  description: File PDF dengan ukuran maksimal 2 MB
+      responses:
+        '200':
+          description: CV PDF berhasil diunggah
+        '400':
+          description: Format bukan PDF atau melebihi 2 MB
+
+  /api/v1/files/cv/{seekerId}:
+    get:
+      tags: [Profiles & Files]
+      summary: Unduh CV PDF (terproteksi otorisasi)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: seekerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stream file PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: Tidak berhak mengakses CV ini
+        '404':
+          description: CV tidak ditemukan
+
+  /api/v1/profiles/company:
+    get:
+      tags: [Profiles & Files]
+      summary: Ambil profil perusahaan sendiri — MERCHANT
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profil perusahaan berhasil diambil
+    put:
+      tags: [Profiles & Files]
+      summary: Update profil perusahaan — MERCHANT
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyProfileRequest'
+      responses:
+        '200':
+          description: Profil perusahaan berhasil diperbarui
+
+  /api/v1/profiles/company/logo:
+    post:
+      tags: [Profiles & Files]
+      summary: Upload logo perusahaan (PNG/JPG/WEBP, maks 2 MB) — MERCHANT
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo:
+                  type: string
+                  format: binary
+                  description: File gambar PNG/JPG/WEBP maksimal 2 MB
+      responses:
+        '200':
+          description: Logo perusahaan berhasil diunggah
+
+  /api/v1/companies/{id}:
+    get:
+      tags: [Profiles & Files]
+      summary: Ambil profil publik perusahaan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Detail perusahaan berhasil diambil
+        '404':
+          description: Perusahaan tidak ditemukan
+
+  /api/v1/admin/users:
+    get:
+      tags: [Admin Users & Merchants]
+      summary: Daftar seluruh user — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [SUPER_ADMIN, MERCHANT, JOB_SEEKER]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: merchantStatus
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_VERIFICATION, VERIFIED, REJECTED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Daftar pengguna berhasil diambil
+    post:
+      tags: [Admin Users & Merchants]
+      summary: Tambah user baru — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateUserRequest'
+      responses:
+        '201':
+          description: Pengguna berhasil dibuat
+
+  /api/v1/admin/users/{id}:
+    patch:
+      tags: [Admin Users & Merchants]
+      summary: Update data atau status aktif user — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateUserRequest'
+      responses:
+        '200':
+          description: Data pengguna berhasil diperbarui
+    delete:
+      tags: [Admin Users & Merchants]
+      summary: Soft-delete akun user — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Akun pengguna berhasil dihapus
+
+  /api/v1/admin/merchants/{id}/validation:
+    patch:
+      tags: [Admin Users & Merchants]
+      summary: Validasi akun Merchant (VERIFIED / REJECTED) — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User ID milik Merchant
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantValidationRequest'
+      responses:
+        '200':
+          description: Status validasi Merchant berhasil diperbarui
+
+  /api/v1/admin/vacancies:
+    get:
+      tags: [Admin Vacancies]
+      summary: Daftar lowongan untuk moderasi — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_APPROVAL, PUBLISHED, REJECTED, CLOSED]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Daftar moderasi lowongan berhasil diambil
+
+  /api/v1/admin/vacancies/{id}/review:
+    patch:
+      tags: [Admin Vacancies]
+      summary: Review / moderasi lowongan (PUBLISHED / REJECTED) — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacancyReviewRequest'
+      responses:
+        '200':
+          description: Hasil moderasi lowongan berhasil disimpan
+
+  /api/v1/dashboard/admin:
+    get:
+      tags: [Dashboards]
+      summary: Dashboard statistik & activity logs — SUPER_ADMIN
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Data dashboard Admin berhasil diambil
+
+  /api/v1/dashboard/merchant:
+    get:
+      tags: [Dashboards]
+      summary: Dashboard statistik & top pelamar — MERCHANT
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Data dashboard Merchant berhasil diambil
